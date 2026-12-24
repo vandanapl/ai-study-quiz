@@ -1,15 +1,24 @@
-import { useState } from 'react';
+import { useState,useRef } from 'react';
+import { speakText } from './tts'
 import { generateQuiz, type QuizQuestion } from './gemini';
+
+
 function App() {
   const [notes, setNotes] = useState('');
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [ speakingIndex,setSpeakingIndex ] = useState<number | null>(null);
+  const [ isAudioLoading,setIsAudioLoading ] = useState(false);
+
+
   const handleGenerateQuiz = async () => {
     if (!notes.trim()) return;
     setIsLoading(true);
     setError('');
+    stopAudio();
     try{
       const quiz = await generateQuiz(notes);
       console.log(quiz);
@@ -30,6 +39,46 @@ function App() {
   const score = questions.reduce((total,q,index) => {
     return selectedAnswers[index] === q.correctIndex ? total+1 : total;
   },0)
+  const stopAudio = () => {
+    if(audioRef.current){
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      audioRef.current = null;
+    }
+    setSpeakingIndex(null);
+    setIsAudioLoading(false);
+  }
+  const handleReadAloud = async(questionIndex:number,text:string) => {
+    if(speakingIndex === questionIndex)
+    {
+      stopAudio();
+      return;
+    }
+    stopAudio();//silences anyother question that might still be speaking 
+    setError('');
+    setSpeakingIndex(questionIndex);
+    setIsAudioLoading(true);
+    try{
+      const audioUrl = await speakText(text);
+      const audio = new Audio(audioUrl);
+      audioRef.current = audio;
+      audio.onended = () => {
+        setSpeakingIndex(null);
+        audioRef.current = null;
+      };
+      audio.onerror = () => {
+        setError('Could not play the generated audio.');
+        stopAudio();
+      };
+      await audio.play();
+      setIsAudioLoading(false);
+    }
+    catch(err){
+      console.error('TTS error:', err);
+      setError(err instanceof Error ? err.message : 'Could not read question aloud.');
+      stopAudio();
+    }
+  }
   return (
     <div style={{maxWidth: '400px', margin: '0 auto', padding: '20px' }}>
       <h1>AI Study Quiz</h1>
@@ -60,6 +109,14 @@ function App() {
                 <h3>
                   {questionIndex + 1}. {q.question}
                 </h3>
+                <button
+                  onClick={()=>handleReadAloud(questionIndex,q.question)}
+                  disabled ={isAudioLoading}
+                  style = {{ marginBottom:'10px'}}
+                >
+                  {speakingIndex === questionIndex? isAudioLoading? 'Loading Audio.... ':'stop' : 'Read Aloud...'}
+
+                </button>
                 {q.options.map((opt,optIndex) => (
                   <button
                   key={optIndex}
