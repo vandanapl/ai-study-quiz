@@ -10,6 +10,8 @@ function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioCacheRef = useRef<Record<number, string>>({});
+  // A quiet shelf holding each question number (number) mapped to its saved audioUrl (string), starting empty ({}).
   const [ speakingIndex,setSpeakingIndex ] = useState<number | null>(null);
   const [ isAudioLoading,setIsAudioLoading ] = useState(false);
 
@@ -24,6 +26,7 @@ function App() {
       console.log(quiz);
       setQuestions(quiz);
       setSelectedAnswers({});
+      audioCacheRef.current = {};
     }
     catch(err){
       console.error('Quiz error:', err);
@@ -59,7 +62,12 @@ function App() {
     setSpeakingIndex(questionIndex);
     setIsAudioLoading(true);
     try{
-      const audioUrl = await speakText(text);
+      let audioUrl = audioCacheRef.current[questionIndex];
+      if(!audioUrl)
+      {
+        audioUrl = await speakText(text);
+        audioCacheRef.current[questionIndex] = audioUrl;
+      }
       const audio = new Audio(audioUrl);
       audioRef.current = audio;
       audio.onended = () => {
@@ -101,11 +109,12 @@ function App() {
               Score: {score}/{questions.length} 
             </strong>
           </p>
+        
           {questions.map((q, questionIndex) => {
             const userChoice = selectedAnswers[questionIndex];
             const isAnswered = userChoice !== undefined;
             return(
-              <div key={questionIndex} style={{ marginBottom: '20px' }}>
+              <div key={questionIndex} style={{ border:'1px solid #d1d5db',borderRadius:'10px',padding:'16px',marginBottom:'16px',backgroundColor:'#ffffff',color:'#1f2937',boxShadow:'0 2px 6px rgba(0,0,0,0.08'}}>
                 <h3>
                   {questionIndex + 1}. {q.question}
                 </h3>
@@ -135,7 +144,8 @@ function App() {
               </div>
             )
           })}
-        </div>
+          </div>
+  
       )}
     </div>
   );
